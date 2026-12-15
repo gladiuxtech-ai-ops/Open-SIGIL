@@ -136,7 +136,10 @@ impl<S: Serializer, const PROTOCOL: bool> Serializer for Checked<S, PROTOCOL> {
 
     compound!(SerializeSeq, serialize_seq(len: Option<usize>));
     compound!(SerializeTuple, serialize_tuple(len: usize));
-    compound!(SerializeTupleStruct, serialize_tuple_struct(name: &'static str, len: usize));
+    compound!(
+        SerializeTupleStruct,
+        serialize_tuple_struct(name: &'static str, len: usize)
+    );
     compound!(
         SerializeTupleVariant,
         serialize_tuple_variant(name: &'static str, index: u32, variant: &'static str, len: usize)
