@@ -1,0 +1,27 @@
+[package]
+name = "sigil-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+public-fixtures = []
+slh-dsa = ["dep:fips205"]
+
+[dependencies]
+base64 = "0.22"
+chacha20poly1305 = "0.10"
+ed25519-dalek = "3"
+fips204 = { version = "0.5", default-features = false, features = ["default-rng", "ml-dsa-44", "ml-dsa-65"] }
+fips205 = { version = "0.5", optional = true, default-features = false, features = ["default-rng", "slh-dsa-sha2-128s"] }
+hex = "0.4"
+rand_core = { version = "0.6", features = ["getrandom"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json_canonicalizer = "0.3"
+sha2 = "0.10"
+thiserror = "2"
+time = { version = "0.3", default-features = false, features = ["formatting", "parsing"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+zeroize = { version = "1", features = ["derive"] }

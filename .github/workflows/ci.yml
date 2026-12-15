@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust tools
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Lint all targets
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test workspace
+        run: cargo test --workspace
+
+      - name: Run clinic audit
+        run: cargo run --release -p sigil-core --example clinic_audit
+
+      - name: Build release verifier
+        run: cargo build --release -p sigil-cli --bin sigil-verify
+
+      - name: Verify committed fixtures with the release binary
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+          from pathlib import Path
+
+          fixtures = Path("fixtures")
+          anchors = fixtures / "trust_anchors.json"
+          valid = json.loads((fixtures / "valid_bundle.json").read_bytes())
+          downgrade = json.loads((fixtures / "tampered_suite_downgrade.json").read_bytes())
+          stripped = ("entry_signatures" if downgrade["entry_signatures"] != valid["entry_signatures"]
+                      else "sth.signatures")
+          cases = [
+              ("valid_bundle.json", 0, ["VALID"]),
+              ("tampered_sth_size.json", 1, ["INVALID", "L4", "inclusion.tree_size", "TreeSizeMismatch"]),
+              ("tampered_suite_downgrade.json", 1, ["INVALID", "L2", stripped, "SuiteCommitmentMismatch"]),
+              ("tampered_statement_byte.json", 1, ["INVALID", "L4", "inclusion.audit_path_hex", "InclusionProofFailed"]),
+              ("missing_witness_quorum.json", 2, ["INDETERMINATE", "L6", "witness_cosignatures", "InsufficientWitnessQuorum"]),
+          ]
+          for name, code, expected in cases:
+              run = subprocess.run(
+                  ["target/release/sigil-verify", "bundle", fixtures / name,
+                   "--trust-anchors", anchors, "--require-witness-quorum"],
+                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+              )
+              words = re.findall(r"\w+(?:\.\w+)*", run.stdout, re.ASCII)
+              verdict = next((w for w in words if w in ("VALID", "INVALID", "INDETERMINATE")), None)
+              if run.returncode != code or verdict != expected[0] or not set(expected[1:]).issubset(words):
+                  raise SystemExit(f"{name}: expected exit {code} and {expected}, got {run.returncode}: {run.stdout}")
+              print(f"{name}: {expected[0]} (exit {code})")
+          PY
+
+      - name: Check every committed fixture for forbidden JSON strings
+        run: |
+          if grep -iq 'cose' fixtures/*.json; then
+            echo 'Unexpected wire-format label in fixture JSON.' >&2
+            exit 1
+          fi
+
+      - name: Compare regenerated fixtures byte for byte
+        run: |
+          out=$(mktemp -d target/ci-fixtures.XXXXXXXX)
+          trap 'rm -rf -- "$out"' EXIT
+          target/release/sigil-verify generate-fixtures "$out"
+          diff -r -- fixtures "$out"
+
+      - name: Audit dependencies
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit

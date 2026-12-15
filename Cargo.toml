@@ -1,0 +1,11 @@
+[workspace]
+members = ["crates/sigil-core", "crates/sigil-cli"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+license = "MPL-2.0"
+version = "0.1.0"
+
+[workspace.dependencies]
+sigil-core = { version = "0.1.0", path = "crates/sigil-core" }

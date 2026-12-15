@@ -1,0 +1,2 @@
+# Golden fixture checks compare the generator's bytes, including line endings.
+fixtures/*.json text eol=lf
